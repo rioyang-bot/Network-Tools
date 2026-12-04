@@ -170,18 +170,27 @@ namespace NetworkTools
 
         void RestoreWindow()
         {
+            // Open on the screen the mouse is on (where the user launched the tool).
+            // The saved position is used only when its title bar is on that same screen,
+            // so the window never opens on another monitor that may be off or out of sight.
             int w = Width, h = Height;   // size is fixed; only the position is remembered
             int x = cfg.GetInt("Win.X", int.MinValue);
             int y = cfg.GetInt("Win.Y", int.MinValue);
-            var r = new Rectangle(x, y, w, h);
-            bool onScreen = x != int.MinValue && y != int.MinValue &&
-                Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(new Rectangle(r.X + 20, r.Y, Math.Max(40, r.Width - 40), S(30))));
-            if (!onScreen)
+            Screen target;
+            try { target = Screen.FromPoint(Cursor.Position); }
+            catch { target = Screen.PrimaryScreen; }
+            Rectangle wa = target.WorkingArea;
+            bool savedHere = x != int.MinValue && y != int.MinValue &&
+                             wa.Contains(x + S(40), y + S(12)) && wa.Contains(x + w - S(40), y + S(12));
+            if (!savedHere)
             {
-                Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-                r = new Rectangle(wa.X + Math.Max(0, (wa.Width - w) / 2), wa.Y + Math.Max(0, (wa.Height - h) / 2), w, h);
+                x = wa.X + (wa.Width - w) / 2;
+                y = wa.Y + (wa.Height - h) / 2;
             }
-            Location = r.Location;
+            // keep the whole window inside the screen (title bar first if the screen is too small)
+            x = Math.Max(wa.X, Math.Min(x, wa.Right - w));
+            y = Math.Max(wa.Y, Math.Min(y, wa.Bottom - h));
+            Location = new Point(x, y);
         }
 
         void SaveAll()
@@ -1310,6 +1319,13 @@ namespace NetworkTools
 
         static Icon MakeIcon()
         {
+            // the same multi-size icon that build.bat embeds as the exe's file icon
+            try
+            {
+                using (Stream s = typeof(MainForm).Assembly.GetManifestResourceStream("NetworkTools.app.ico"))
+                    if (s != null) return new Icon(s);
+            }
+            catch { }
             try
             {
                 using (var bmp = new Bitmap(32, 32))
